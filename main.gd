@@ -28,6 +28,8 @@ var implant_pickup: Node3D = null
 var boss_ref: Node3D = null
 var controls_label: Label
 var crosshair: ColorRect
+var start_menu: Control
+var game_started: bool = false
 
 # Visual combat FX
 var slash_arc: MeshInstance3D
@@ -45,16 +47,24 @@ var kills: int = 0
 
 
 func _ready() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build_environment()
 	_build_arena()
 	_build_player()
 	_build_hud()
+	_build_start_menu()
 	_spawn_sector_enemies()
+	# Keep game paused cleanly behind the Start Menu until player clicks НАЧАТЬ!
+	get_tree().paused = true
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not game_started:
+		if event is InputEventKey and event.pressed and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER):
+			_on_start_pressed()
+		return
 	if event.is_action_pressed("restart_game"):
+		get_tree().paused = false
 		get_tree().reload_current_scene()
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -425,6 +435,132 @@ func _build_hud() -> void:
 	canvas.add_child(crosshair)
 
 	_on_stats_changed(player.hp, player.max_hp, player.bio_energy, player.max_bio_energy, player.ak_ammo_current, int(player.current_weapon))
+
+
+func _build_start_menu() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+
+	start_menu = ColorRect.new()
+	start_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	start_menu.color = Color(0.03, 0.05, 0.07, 0.78)
+	layer.add_child(start_menu)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	start_menu.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(640, 0)
+	var csb := StyleBoxFlat.new()
+	csb.bg_color = Color(0.06, 0.09, 0.12, 0.96)
+	csb.border_color = Color(0.26, 0.95, 0.60)
+	csb.set_border_width_all(2)
+	csb.set_corner_radius_all(12)
+	csb.content_margin_left = 36; csb.content_margin_right = 36
+	csb.content_margin_top = 28; csb.content_margin_bottom = 28
+	card.add_theme_stylebox_override("panel", csb)
+	center.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	card.add_child(vb)
+
+	var title := Label.new()
+	title.text = "AZRAIL"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 50)
+	title.add_theme_color_override("font_color", Color(0.92, 0.98, 0.95))
+	vb.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "SECTOR-01  ·  KRIOS BIOTICS"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 15)
+	sub.add_theme_color_override("font_color", Color(0.32, 0.95, 0.62))
+	vb.add_child(sub)
+
+	var sep := ColorRect.new()
+	sep.custom_minimum_size = Vector2(0, 2)
+	sep.color = Color(0.22, 0.34, 0.32, 0.85)
+	vb.add_child(sep)
+
+	var hdr := Label.new()
+	hdr.text = "УПРАВЛЕНИЕ"
+	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_size_override("font_size", 18)
+	hdr.add_theme_color_override("font_color", Color(0.84, 0.92, 0.90))
+	vb.add_child(hdr)
+
+	var keys_box := GridContainer.new()
+	keys_box.columns = 2
+	keys_box.add_theme_constant_override("h_separation", 28)
+	keys_box.add_theme_constant_override("v_separation", 7)
+	vb.add_child(keys_box)
+
+	var bindings: Array = [
+		["WASD", "Ходьба"],
+		["Shift", "Бег"],
+		["Space", "Прыжок (в воздухе ЛКМ — удар вниз)"],
+		["Ctrl", "Приседание"],
+		["C / Alt", "Рывок-уклонение"],
+		["1", "Сабля (убирается в ножны вне боя)"],
+		["ЛКМ (сабля)", "Комбо ×5 (5-й удар — казнь в голову)"],
+		["ПКМ (сабля)", "Тяжёлый удар"],
+		["2", "Калаш (прицел с отдачей)"],
+		["ЛКМ (калаш)", "Стрельба очередью"],
+		["F", "Био-лечение (за биоэнергию)"],
+		["R", "Начать заново"],
+		["Esc", "Показать / скрыть курсор"],
+	]
+	for pair in bindings:
+		var kl := Label.new()
+		kl.text = pair[0]
+		kl.add_theme_font_size_override("font_size", 15)
+		kl.add_theme_color_override("font_color", Color(0.35, 0.98, 0.66))
+		kl.custom_minimum_size = Vector2(140, 0)
+		keys_box.add_child(kl)
+
+		var dl := Label.new()
+		dl.text = pair[1]
+		dl.add_theme_font_size_override("font_size", 15)
+		dl.add_theme_color_override("font_color", Color(0.86, 0.90, 0.92))
+		keys_box.add_child(dl)
+
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 6)
+	vb.add_child(spacer)
+
+	var btn := Button.new()
+	btn.text = "НАЧАТЬ"
+	btn.custom_minimum_size = Vector2(280, 54)
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	btn.add_theme_font_size_override("font_size", 24)
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color(0.16, 0.68, 0.42)
+	bsb.set_corner_radius_all(8)
+	var bsb_h := StyleBoxFlat.new()
+	bsb_h.bg_color = Color(0.24, 0.85, 0.54)
+	bsb_h.set_corner_radius_all(8)
+	btn.add_theme_stylebox_override("normal", bsb)
+	btn.add_theme_stylebox_override("hover", bsb_h)
+	btn.add_theme_stylebox_override("pressed", bsb_h)
+	btn.add_theme_color_override("font_color", Color(0.03, 0.06, 0.05))
+	btn.pressed.connect(_on_start_pressed)
+	vb.add_child(btn)
+	btn.grab_focus()
+
+
+func _on_start_pressed() -> void:
+	if game_started:
+		return
+	game_started = true
+	if start_menu:
+		start_menu.visible = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _spawn_sector_enemies() -> void:
